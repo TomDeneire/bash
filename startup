@@ -39,6 +39,9 @@ if [ "$PREVIOUS_DATE" != "$CURRENT_DATE" ]; then
     # remove old docker containers and dangling images
     sudo docker container prune -f
     sudo docker image prune -f
+
+    # commit note vault
+    cd $HOME/Documents/notes || exit && git add . && git commit -m "Daily notes commit"
 else
     echo "No update needed"
     exit 0
