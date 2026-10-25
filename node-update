@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+node --version
+NODE_VERSION=$(curl -s https://nodejs.org/dist/index.tab | awk -F'\t' 'NR > 1 && $10 != "-" { print $1; exit }')
+if [ "$(node --version)" = "$NODE_VERSION" ]; then
+    echo "Already on the latest LTS ($NODE_VERSION)"
+    exit 0
+fi
+
+# Current install dir, e.g. ~/node or ~/node-v22.9.0-linux-x64
+OLD_DIR=$(dirname "$(dirname "$(readlink "$HOME/bin/node")")")
+
+# Global packages to reinstall, without the ones bundled with node
+GLOBALS=$(npm ls -g --depth=0 --parseable | tail -n +2 | sed 's|.*/node_modules/||' | grep -vx 'npm\|corepack' || true)
+
+cd "$HOME" || exit 1
+NODE_DIR="node-$NODE_VERSION-linux-x64"
+wget "https://nodejs.org/dist/$NODE_VERSION/$NODE_DIR.tar.xz"
+tar xJf "$NODE_DIR.tar.xz"
+rm "$NODE_DIR.tar.xz"
+rm -rf node-old
+mv "$OLD_DIR" node-old
+mv "$NODE_DIR" node
+
+for bin in node npm npx; do
+    ln -sf "$HOME/node/bin/$bin" "$HOME/bin/$bin"
+done
+if [ -n "$GLOBALS" ]; then
+    # shellcheck disable=SC2086 # one argument per package
+    npm install -g $GLOBALS
+fi
+
+# Point remaining links into the old install (e.g. global package binaries) to the new one
+for link in "$HOME"/bin/*; do
+    target=$(readlink "$link" || true)
+    case "$target" in
+    "$OLD_DIR"/bin/*) ln -sf "$HOME/node/bin/${target##*/}" "$link" ;;
+    esac
+done
+
+node --version
